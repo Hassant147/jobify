@@ -25,8 +25,14 @@ from database.store_artifact import (
     store_artifact,
 )
 from database.source_runs import store_source_run
-from database.store_job import get_existing_job_state, store_job_with_result, touch_job_timestamps
+from database.store_job import (
+    get_existing_job_state,
+    store_job_with_result,
+    store_minimal_job,
+    touch_job_timestamps,
+)
 from processor.ai_processor import AIProcessor
+from processor.minimal_job import build_minimal_job_from_artifact
 from processor.text_cleaner import clean_html_to_text
 from runner.persistent_queue import (
     QueueItem,
@@ -480,6 +486,15 @@ def _resolve_claim_limit(cli_claim_limit: int | None) -> int:
     return DEFAULT_CLAIM_LIMIT
 
 
+def _resolve_collector_max_detail_fetch_per_run() -> int:
+    configured = getattr(settings, "collector_max_detail_fetch_per_run", MAX_CLAIM_LIMIT)
+    try:
+        numeric = int(configured)
+    except (TypeError, ValueError):
+        numeric = MAX_CLAIM_LIMIT
+    return max(1, min(MAX_CLAIM_LIMIT, numeric))
+
+
 def _read_groq_requests_used_today() -> int:
     try:
         payload = json.loads(GROQ_USAGE_PATH.read_text(encoding="utf-8"))
@@ -565,6 +580,13 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Run AI extraction inline after artifact persistence (default: disabled).",
     )
+    parser.add_argument(
+        "--collector-only",
+        "--no-ai",
+        action="store_true",
+        dest="collector_only",
+        help="Collector-only mode: persist artifacts + minimal jobs, never invoke AI/OCR extraction.",
+    )
     return parser.parse_args(argv)
 
 
@@ -581,19 +603,25 @@ def main(argv: list[str] | None = None) -> int:
     run_start_time = datetime.now(timezone.utc).isoformat()
     run_id = f"run-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}-{uuid4().hex[:8]}"
     claim_limit = _resolve_claim_limit(args.claim_limit)
+    collector_max_per_run = _resolve_collector_max_detail_fetch_per_run()
+    effective_claim_limit = min(claim_limit, collector_max_per_run)
+    collector_only = bool(args.collector_only)
     profile = str(args.profile or DEFAULT_INGEST_PROFILE).strip().lower() or DEFAULT_INGEST_PROFILE
 
     logger.info(
-        "Starting crawler runner | mode=%s | has_db=%s | has_ai=%s | profile=%s | claim_limit=%s | skip_enqueue=%s | claim_status=%s | dry_run=%s | extract_now=%s",
+        "Starting crawler runner | mode=%s | has_db=%s | has_ai=%s | profile=%s | claim_limit=%s | effective_claim_limit=%s | collector_max_per_run=%s | skip_enqueue=%s | claim_status=%s | dry_run=%s | extract_now=%s | collector_only=%s",
         settings.mode.value,
         settings.has_db,
         settings.has_ai,
         profile,
         claim_limit,
+        effective_claim_limit,
+        collector_max_per_run,
         bool(args.skip_enqueue),
         str(args.claim_status).strip().lower(),
         bool(args.dry_run),
         bool(args.extract_now),
+        collector_only,
     )
 
     status = "ok"
@@ -618,12 +646,15 @@ def main(argv: list[str] | None = None) -> int:
     artifacts_inserted = 0
     artifacts_updated = 0
     artifacts_skipped = 0
+    minimal_jobs_inserted = 0
+    minimal_jobs_updated = 0
     failed_candidates = 0
     db_inserted = 0
     db_updated = 0
     db_unknown = 0
     candidate_lookup: dict[tuple[str, str], JobCandidate] = {}
     source_run_stats: dict[str, dict[str, Any]] = {}
+    extract_now_enabled = bool(args.extract_now)
 
     def _source_stat_entry(source_id: str) -> dict[str, Any]:
         normalized_source_id = str(source_id or "").strip()
@@ -702,15 +733,23 @@ def main(argv: list[str] | None = None) -> int:
             exit_code = 0
             return exit_code
 
+        extract_now_enabled = bool(args.extract_now)
+        if collector_only and extract_now_enabled:
+            logger.warning("--extract-now ignored because collector-only mode is enabled")
+            extract_now_enabled = False
+
         ai_processor: AIProcessor | None = None
-        if args.extract_now:
+        if extract_now_enabled and not collector_only:
             if settings.has_ai:
                 ai_processor = AIProcessor()
                 logger.info("Inline extraction enabled")
             else:
                 logger.warning("GROQ_API_KEY missing; inline extraction will use fallback records")
         else:
-            logger.info("Inline extraction disabled; run extractor worker for Stage B enrichment")
+            logger.info(
+                "Inline extraction disabled%s; run extractor worker for Stage B enrichment",
+                " (collector-only mode)" if collector_only else "",
+            )
 
         if not settings.has_db:
             logger.warning("No DB credentials available; storage will be skipped")
@@ -780,7 +819,14 @@ def main(argv: list[str] | None = None) -> int:
             logger.warning("DB missing: skipping processing; leaving queue pending.")
         else:
             normalized_claim_status = str(args.claim_status).strip().lower()
-            batch = _claim_queue_batch(limit=claim_limit, claim_status=normalized_claim_status, logger=logger)
+            if effective_claim_limit < claim_limit:
+                logger.info(
+                    "Collector cap applied | claim_limit=%s | collector_max_per_run=%s | effective_claim_limit=%s",
+                    claim_limit,
+                    collector_max_per_run,
+                    effective_claim_limit,
+                )
+            batch = _claim_queue_batch(limit=effective_claim_limit, claim_status=normalized_claim_status, logger=logger)
             logger.info("Queue claim complete | claim_status=%s | claimed=%s", normalized_claim_status, len(batch))
 
         for item in batch:
@@ -824,9 +870,76 @@ def main(argv: list[str] | None = None) -> int:
                 artifacts_skipped += 1
                 source_entry["artifacts_skipped"] += 1
 
+            if collector_only:
+                source = source_by_id.get(item.source_id)
+                minimal_artifact_payload = dict(artifact_payload)
+                minimal_artifact_payload["title_hint"] = (
+                    detail_candidate.title_hint
+                    if detail_candidate is not None and detail_candidate.title_hint
+                    else (listing_candidate.title_hint if listing_candidate is not None else None)
+                )
+                minimal_artifact_payload["ministry_hint"] = (
+                    detail_candidate.ministry_hint
+                    if detail_candidate is not None and detail_candidate.ministry_hint
+                    else (listing_candidate.ministry_hint if listing_candidate is not None else None)
+                )
+                minimal_artifact_payload["language_hint"] = (
+                    detail_candidate.language_hint
+                    if detail_candidate is not None and detail_candidate.language_hint
+                    else (listing_candidate.language_hint if listing_candidate is not None else None)
+                )
+                if source is not None:
+                    minimal_artifact_payload["source_name"] = source.name
+                    minimal_artifact_payload["registry_kind"] = source.kind
+                    minimal_artifact_payload["registry_category"] = source.category
+                    minimal_artifact_payload["source_type"] = source.source_type.value
+                elif listing_candidate is not None:
+                    minimal_artifact_payload["source_type"] = listing_candidate.source_type.value
+
+                try:
+                    minimal_record = build_minimal_job_from_artifact(minimal_artifact_payload)
+                    store_result = store_minimal_job(minimal_record)
+                except Exception as exc:
+                    logger.exception("Minimal job persistence failed | source_link=%s", item.source_link)
+                    failed_candidates += 1
+                    reason = f"minimal job persistence failed: {exc}"
+                    _mark_queue_failed(item, logger, reason)
+                    source_entry["items_failed"] += 1
+                    _mark_source_failure(item.source_id, reason)
+                    _sample_error(errors_sample, reason)
+                    continue
+
+                if not bool(store_result.get("success")):
+                    failed_candidates += 1
+                    reason = "minimal job persistence failed"
+                    _mark_queue_failed(item, logger, reason)
+                    source_entry["items_failed"] += 1
+                    _mark_source_failure(item.source_id, reason)
+                    _sample_error(errors_sample, reason)
+                    continue
+
+                stored_candidates += 1
+                inserted = store_result.get("inserted")
+                if inserted is True:
+                    minimal_jobs_inserted += 1
+                    db_inserted += 1
+                elif inserted is False:
+                    minimal_jobs_updated += 1
+                    db_updated += 1
+                else:
+                    minimal_jobs_updated += 1
+                    db_unknown += 1
+
+                _mark_queue_done(
+                    item,
+                    logger,
+                    f"artifact+minimal persisted ({artifact_store_status}, inserted={inserted})",
+                )
+                continue
+
             _mark_queue_done(item, logger, f"artifact persisted ({artifact_store_status})")
 
-            if not args.extract_now:
+            if not extract_now_enabled:
                 continue
 
             if detail_candidate is None:
@@ -906,7 +1019,7 @@ def main(argv: list[str] | None = None) -> int:
 
         failures = [item for item in results if item["status"] == "failed"]
         logger.info(
-            "Runner complete | profile=%s | crawlers=%s | crawler_failures=%s | queued_inserted=%s | queued_skipped=%s | claimed=%s | artifacts_inserted=%s | artifacts_updated=%s | artifacts_skipped=%s | processed_candidates=%s | stored=%s | db_inserted=%s | db_updated=%s | db_unknown=%s | candidate_failures=%s | extract_now=%s",
+            "Runner complete | profile=%s | crawlers=%s | crawler_failures=%s | queued_inserted=%s | queued_skipped=%s | claimed=%s | artifacts_inserted=%s | artifacts_updated=%s | artifacts_skipped=%s | minimal_jobs_inserted=%s | minimal_jobs_updated=%s | processed_candidates=%s | stored=%s | db_inserted=%s | db_updated=%s | db_unknown=%s | candidate_failures=%s | extract_now=%s | collector_only=%s",
             profile,
             len(results),
             len(failures),
@@ -916,13 +1029,16 @@ def main(argv: list[str] | None = None) -> int:
             artifacts_inserted,
             artifacts_updated,
             artifacts_skipped,
+            minimal_jobs_inserted,
+            minimal_jobs_updated,
             processed_candidates,
             stored_candidates,
             db_inserted,
             db_updated,
             db_unknown,
             failed_candidates,
-            bool(args.extract_now),
+            bool(extract_now_enabled),
+            collector_only,
         )
         exit_code = 0
     except Exception as exc:
@@ -940,6 +1056,8 @@ def main(argv: list[str] | None = None) -> int:
             "status": status if exit_code == 0 else "failed",
             "profile": profile,
             "claim_limit": claim_limit,
+            "claim_limit_effective": effective_claim_limit,
+            "collector_max_detail_fetch_per_run": collector_max_per_run,
             "sources_selected": sources_selected_count,
             "sources_run": len(results),
             "profile_rule": profile_rule,
@@ -948,6 +1066,8 @@ def main(argv: list[str] | None = None) -> int:
             "artifacts_inserted": artifacts_inserted,
             "artifacts_updated": artifacts_updated,
             "artifacts_skipped": artifacts_skipped,
+            "minimal_jobs_inserted": minimal_jobs_inserted,
+            "minimal_jobs_updated": minimal_jobs_updated,
             "processed": processed_candidates,
             "inserted": db_inserted,
             "updated": db_updated,
@@ -956,7 +1076,8 @@ def main(argv: list[str] | None = None) -> int:
             "groq_requests_used_today": _read_groq_requests_used_today(),
             "errors_sample": errors_sample[:5],
             "dry_run": bool(args.dry_run),
-            "extract_now": bool(args.extract_now),
+            "extract_now": bool(extract_now_enabled),
+            "collector_only": collector_only,
         }
         has_source_runs_backend = bool(
             getattr(settings, "has_postgres_url", False) or getattr(settings, "has_supabase_sdk", False)

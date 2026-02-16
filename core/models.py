@@ -93,6 +93,8 @@ class JobRecord(BaseModel):
     job_fingerprint: str | None = None
     canonical_id: str | None = None
     extraction_error: bool = False
+    is_minimal: bool = False
+    minimal_reason: str | None = None
     raw_source: str | None = None
 
     @field_validator("source_link")

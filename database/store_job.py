@@ -42,6 +42,8 @@ SCHEMA_KEYS = [
     "job_fingerprint",
     "canonical_id",
     "extraction_error",
+    "is_minimal",
+    "minimal_reason",
     "raw_source",
 ]
 
@@ -67,6 +69,8 @@ INSERT INTO public.jobs (
     job_fingerprint,
     canonical_id,
     extraction_error,
+    is_minimal,
+    minimal_reason,
     raw_source
 ) VALUES (
     %(title)s,
@@ -89,6 +93,8 @@ INSERT INTO public.jobs (
     %(job_fingerprint)s,
     %(canonical_id)s,
     %(extraction_error)s,
+    %(is_minimal)s,
+    %(minimal_reason)s,
     %(raw_source)s
 )
 ON CONFLICT (source_link) DO UPDATE SET
@@ -111,13 +117,15 @@ ON CONFLICT (source_link) DO UPDATE SET
     job_fingerprint = EXCLUDED.job_fingerprint,
     canonical_id = EXCLUDED.canonical_id,
     extraction_error = EXCLUDED.extraction_error,
+    is_minimal = EXCLUDED.is_minimal,
+    minimal_reason = EXCLUDED.minimal_reason,
     raw_source = EXCLUDED.raw_source,
     updated_at = NOW()
 RETURNING (xmax = 0) AS inserted;
 """
 
 SELECT_JOB_CACHE_SQL = """
-SELECT source_link, content_hash
+SELECT source_link, content_hash, is_minimal
 FROM public.jobs
 WHERE source_link = %(source_link)s
 LIMIT 1;
@@ -129,6 +137,20 @@ SET updated_at = NOW(), last_seen_at = NOW()
 WHERE source_link = %(source_link)s;
 """
 
+UPDATE_JOB_FROM_MINIMAL_SQL = """
+UPDATE public.jobs
+SET
+    raw_text = CASE
+        WHEN %(raw_text)s IS NULL OR BTRIM(%(raw_text)s) = '' THEN public.jobs.raw_text
+        ELSE %(raw_text)s
+    END,
+    content_hash = COALESCE(%(content_hash)s, public.jobs.content_hash),
+    last_seen_at = COALESCE(%(last_seen_at)s, public.jobs.last_seen_at, NOW()),
+    updated_at = NOW()
+WHERE source_link = %(source_link)s
+RETURNING source_link;
+"""
+
 _SUPABASE_CLIENT: Client | None = None
 
 
@@ -136,6 +158,7 @@ _SUPABASE_CLIENT: Client | None = None
 class ExistingJobState:
     source_link: str
     content_hash: str | None
+    is_minimal: bool | None
 
 
 def _coerce_deadline(value: Any) -> date | None:
@@ -218,6 +241,11 @@ def normalize_job_payload(payload: JobRecord | dict[str, Any]) -> dict[str, Any]
     normalized["language"] = normalized.get("language") or "en"
     normalized["raw_text"] = normalized.get("raw_text") or ""
     normalized["extraction_error"] = bool(normalized.get("extraction_error", False))
+    normalized["is_minimal"] = bool(normalized.get("is_minimal", False))
+    minimal_reason = normalized.get("minimal_reason")
+    if minimal_reason is not None:
+        minimal_reason = str(minimal_reason).strip() or None
+    normalized["minimal_reason"] = minimal_reason
 
     normalized["deadline"] = _coerce_deadline(normalized.get("deadline"))
     normalized["experience_years"] = _coerce_experience(normalized.get("experience_years"))
@@ -433,6 +461,7 @@ def _get_existing_job_state_via_postgres(source_link: str) -> ExistingJobState |
             return ExistingJobState(
                 source_link=str(row[0]),
                 content_hash=str(row[1]) if row[1] is not None else None,
+                is_minimal=bool(row[2]) if row[2] is not None else None,
             )
         except Exception:
             if conn is not None:
@@ -472,7 +501,7 @@ def _get_existing_job_state_via_supabase(source_link: str) -> ExistingJobState |
         try:
             result = (
                 client.table("jobs")
-                .select("source_link,content_hash")
+                .select("source_link,content_hash,is_minimal")
                 .eq("source_link", source_link)
                 .limit(1)
                 .execute()
@@ -484,6 +513,7 @@ def _get_existing_job_state_via_supabase(source_link: str) -> ExistingJobState |
             return ExistingJobState(
                 source_link=str(row.get("source_link") or source_link),
                 content_hash=str(row["content_hash"]) if row.get("content_hash") is not None else None,
+                is_minimal=bool(row["is_minimal"]) if row.get("is_minimal") is not None else None,
             )
         except Exception:
             if attempt >= settings.http_max_retries:
@@ -599,6 +629,107 @@ def touch_job_timestamps(source_link: str) -> bool:
     return _touch_job_timestamps_via_supabase(normalized_source_link)
 
 
+def _update_existing_full_job_with_minimal_via_postgres(normalized: dict[str, Any]) -> bool:
+    logger = get_logger("database.store_job")
+    if not settings.has_postgres_url:
+        return False
+
+    payload = {
+        "source_link": normalized.get("source_link"),
+        "raw_text": normalized.get("raw_text"),
+        "content_hash": normalized.get("content_hash"),
+        "last_seen_at": normalized.get("last_seen_at"),
+    }
+
+    for attempt in range(settings.http_max_retries + 1):
+        conn = None
+        try:
+            conn = get_db_connection()
+            with conn.cursor() as cur:
+                cur.execute(UPDATE_JOB_FROM_MINIMAL_SQL, payload)
+                row = cur.fetchone()
+            conn.commit()
+            return bool(row)
+        except Exception:
+            if conn is not None:
+                try:
+                    conn.rollback()
+                except Exception:
+                    logger.exception("Postgres rollback failed during minimal-preserve update")
+            if attempt >= settings.http_max_retries:
+                logger.exception(
+                    "Postgres minimal-preserve update failed | source_link=%s",
+                    payload.get("source_link"),
+                )
+                return False
+            wait_seconds = (2**attempt) + random.uniform(0, 0.5)
+            logger.warning(
+                "Retrying Postgres minimal-preserve update | source_link=%s | attempt=%s/%s | sleep=%.2fs",
+                payload.get("source_link"),
+                attempt + 1,
+                settings.http_max_retries,
+                wait_seconds,
+            )
+            time.sleep(wait_seconds)
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    logger.exception("Failed to close Postgres connection after minimal-preserve update")
+
+    return False
+
+
+def _update_existing_full_job_with_minimal_via_supabase(normalized: dict[str, Any]) -> bool:
+    logger = get_logger("database.store_job")
+    client = _get_supabase_client()
+    if client is None:
+        return False
+
+    payload: dict[str, Any] = {
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "last_seen_at": _to_iso_or_none(normalized.get("last_seen_at")) or datetime.now(timezone.utc).isoformat(),
+    }
+    raw_text = normalized.get("raw_text")
+    if raw_text:
+        payload["raw_text"] = raw_text
+    content_hash = normalized.get("content_hash")
+    if content_hash:
+        payload["content_hash"] = content_hash
+
+    for attempt in range(settings.http_max_retries + 1):
+        try:
+            client.table("jobs").update(payload).eq("source_link", normalized.get("source_link")).execute()
+            return True
+        except Exception:
+            if attempt >= settings.http_max_retries:
+                logger.exception(
+                    "Supabase minimal-preserve update failed | source_link=%s",
+                    normalized.get("source_link"),
+                )
+                return False
+            wait_seconds = (2**attempt) + random.uniform(0, 0.5)
+            logger.warning(
+                "Retrying Supabase minimal-preserve update | source_link=%s | attempt=%s/%s | sleep=%.2fs",
+                normalized.get("source_link"),
+                attempt + 1,
+                settings.http_max_retries,
+                wait_seconds,
+            )
+            time.sleep(wait_seconds)
+
+    return False
+
+
+def _update_existing_full_job_with_minimal(normalized: dict[str, Any]) -> tuple[bool, str | None]:
+    if _update_existing_full_job_with_minimal_via_postgres(normalized):
+        return True, "postgres"
+    if _update_existing_full_job_with_minimal_via_supabase(normalized):
+        return True, "supabase_sdk"
+    return False, None
+
+
 def store_job_with_result(payload: JobRecord | dict[str, Any]) -> dict[str, Any]:
     """Store one job and return detailed write metadata."""
     success, inserted, backend = _store_job_internal(payload)
@@ -606,6 +737,43 @@ def store_job_with_result(payload: JobRecord | dict[str, Any]) -> dict[str, Any]
         "success": bool(success),
         "inserted": inserted,
         "backend": backend,
+    }
+
+
+def store_minimal_job(payload: JobRecord | dict[str, Any]) -> dict[str, Any]:
+    """Store a collector-only minimal job record without overwriting full extracted rows."""
+    logger = get_logger("database.store_job")
+    try:
+        base_record = _normalize_record(payload)
+        minimal_record = base_record.model_copy(
+            update={
+                "is_minimal": True,
+                "extraction_error": True,
+                "llm_processed_at": None,
+                "minimal_reason": base_record.minimal_reason or "collector_only_no_ai",
+            }
+        )
+        normalized = normalize_job_payload(minimal_record)
+    except Exception:
+        logger.exception("Minimal payload normalization failed")
+        return {"success": False, "inserted": None, "backend": None, "preserved_full": False}
+
+    existing_state = get_existing_job_state(normalized.get("source_link") or "")
+    if existing_state is not None and existing_state.is_minimal is False:
+        updated, backend = _update_existing_full_job_with_minimal(normalized)
+        return {
+            "success": bool(updated),
+            "inserted": False if updated else None,
+            "backend": backend,
+            "preserved_full": True,
+        }
+
+    success, inserted, backend = _store_job_internal(minimal_record)
+    return {
+        "success": bool(success),
+        "inserted": inserted,
+        "backend": backend,
+        "preserved_full": False,
     }
 
 

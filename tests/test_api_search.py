@@ -30,6 +30,7 @@ def _sample_rows() -> list[dict[str, Any]]:
             "raw_text": "Assistant Director required for IT wing",
             "language": "en",
             "status": "active",
+            "is_minimal": False,
             "canonical_id": "11111111-1111-1111-1111-111111111111",
             "extraction_error": False,
             "raw_source": "https://example.gov.pk/jobs/1",
@@ -51,6 +52,7 @@ def _sample_rows() -> list[dict[str, Any]]:
             "raw_text": "Senior Analyst for cybersecurity operations",
             "language": "en",
             "status": "active",
+            "is_minimal": False,
             "canonical_id": "11111111-1111-1111-1111-111111111111",
             "extraction_error": False,
             "raw_source": "https://example.gov.pk/jobs/2",
@@ -72,6 +74,7 @@ def _sample_rows() -> list[dict[str, Any]]:
             "raw_text": "Junior Clerk opening",
             "language": "en",
             "status": "unknown",
+            "is_minimal": True,
             "canonical_id": "22222222-2222-2222-2222-222222222222",
             "extraction_error": False,
             "raw_source": "https://example.gov.pk/jobs/3",
@@ -241,6 +244,7 @@ def test_jobs_search_uses_rpc_when_available(monkeypatch) -> None:
             "raw_text": "Assistant Director required for IT wing",
             "language": "en",
             "status": "active",
+            "is_minimal": True,
             "canonical_id": "11111111-1111-1111-1111-111111111111",
             "duplicate_count": 2,
             "extraction_error": False,
@@ -276,6 +280,7 @@ def test_jobs_search_uses_rpc_when_available(monkeypatch) -> None:
     assert function_name == "search_jobs"
     assert call_params["p_q"] == "assistant"
     assert call_params["p_include_expired"] is False
+    assert call_params["p_include_minimal"] is True
     assert call_params["p_page"] == 1
     assert call_params["p_page_size"] == 1
     assert fake_client.queries == []

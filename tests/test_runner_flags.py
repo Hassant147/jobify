@@ -58,3 +58,8 @@ def test_process_only_flags_skip_stage_a_crawler_execution(monkeypatch, flag: st
     assert exit_code == 0
     assert run_crawler_calls == []
     assert claim_calls == []
+
+
+def test_no_ai_alias_sets_collector_only_flag() -> None:
+    parsed = run_all._parse_args(["--no-ai"])
+    assert parsed.collector_only is True

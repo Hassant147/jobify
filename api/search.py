@@ -32,6 +32,7 @@ JOB_SELECT_COLUMNS = ",".join(
         "raw_text",
         "language",
         "status",
+        "is_minimal",
         "canonical_id",
         "extraction_error",
         "raw_source",
@@ -83,6 +84,9 @@ def _apply_filters(query: Any, filters: JobSearchFilters) -> Any:
             query = query.in_("status", ["active", "unknown"])
         except AttributeError:
             query = query.or_("status.eq.active,status.eq.unknown")
+
+    if not filters.include_minimal:
+        query = query.eq("is_minimal", False)
 
     city = _normalize_optional(filters.city)
     if city:
@@ -193,6 +197,7 @@ def _search_rpc_params(filters: JobSearchFilters) -> dict[str, Any]:
         "p_deadline_to": filters.deadline_to.isoformat() if filters.deadline_to else None,
         "p_sort": filters.sort,
         "p_include_expired": bool(filters.include_expired),
+        "p_include_minimal": bool(filters.include_minimal),
         "p_page": filters.page,
         "p_page_size": filters.page_size,
     }

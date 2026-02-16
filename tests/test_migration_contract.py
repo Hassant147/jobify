@@ -12,6 +12,8 @@ def test_migration_sql_contract_contains_required_columns_and_constraints() -> N
     sql = "\n".join(_base_statements(768)).lower()
 
     assert "extraction_error" in sql
+    assert "is_minimal boolean" in sql
+    assert "minimal_reason text" in sql
     assert "raw_source" in sql
     assert "llm_processed_at timestamptz" in sql
     assert "status text not null default 'unknown'" in sql
@@ -42,6 +44,7 @@ def test_migration_sql_contract_contains_required_columns_and_constraints() -> N
     assert "websearch_to_tsquery('simple', v_q)" in sql
     assert "p_created_after timestamptz default null" in sql
     assert "p_include_expired boolean default false" in sql
+    assert "p_include_minimal boolean default true" in sql
     assert "duplicate_count bigint" in sql
     assert "total_count" in sql
     assert "create extension if not exists pgcrypto" in sql

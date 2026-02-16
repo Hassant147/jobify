@@ -46,6 +46,7 @@ class Settings(BaseModel):
     crawl_jitter_ratio: float = 0.2
     user_agent: str = "PakGov-Jobs-AI/1.0"
     log_level: str = "INFO"
+    collector_max_detail_fetch_per_run: int = 5000
 
     mode: RuntimeMode
     env_file_exists: bool
@@ -89,6 +90,13 @@ class Settings(BaseModel):
     @classmethod
     def _normalize_log_level(cls, value: str) -> str:
         return value.upper()
+
+    @field_validator("collector_max_detail_fetch_per_run")
+    @classmethod
+    def _validate_collector_max_detail_fetch_per_run(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("COLLECTOR_MAX_DETAIL_FETCH_PER_RUN must be greater than 0")
+        return value
 
     @field_validator("groq_model")
     @classmethod
@@ -178,6 +186,7 @@ def load_settings() -> Settings:
         "CRAWL_JITTER_RATIO": os.getenv("CRAWL_JITTER_RATIO", "0.2"),
         "USER_AGENT": os.getenv("USER_AGENT", "PakGov-Jobs-AI/1.0"),
         "LOG_LEVEL": os.getenv("LOG_LEVEL", "INFO"),
+        "COLLECTOR_MAX_DETAIL_FETCH_PER_RUN": os.getenv("COLLECTOR_MAX_DETAIL_FETCH_PER_RUN", "5000"),
     }
 
     _validate_partial_supabase_sdk(raw_values["SUPABASE_URL"], raw_values["SUPABASE_ANON_KEY"])
@@ -209,6 +218,7 @@ def load_settings() -> Settings:
             crawl_jitter_ratio=raw_values["CRAWL_JITTER_RATIO"],
             user_agent=raw_values["USER_AGENT"],
             log_level=raw_values["LOG_LEVEL"],
+            collector_max_detail_fetch_per_run=raw_values["COLLECTOR_MAX_DETAIL_FETCH_PER_RUN"],
             mode=mode,
             env_file_exists=ENV_FILE.exists(),
         )

@@ -55,7 +55,7 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
       - name: Run hourly_fast ingestion
-        run: bash scripts/run_ingest.sh --profile hourly_fast
+        run: bash scripts/run_ingest.sh --profile hourly_fast --collector-only --claim-limit 500
 
   daily-full:
     if: >-
@@ -84,7 +84,7 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
       - name: Run daily_full ingestion
-        run: bash scripts/run_ingest.sh --profile daily_full
+        run: bash scripts/run_ingest.sh --profile daily_full --collector-only --claim-limit 5000
 
   admin-manual:
     if: >-

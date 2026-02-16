@@ -32,6 +32,7 @@ type FilterState = {
   deadlineFrom: string;
   deadlineTo: string;
   includeExpired: boolean;
+  hideBasicListings: boolean;
   sort: JobSortOption;
   page: number;
 };
@@ -46,6 +47,7 @@ const INITIAL_FILTERS: FilterState = {
   deadlineFrom: "",
   deadlineTo: "",
   includeExpired: false,
+  hideBasicListings: false,
   sort: "newest",
   page: 1,
 };
@@ -204,6 +206,7 @@ export default function SearchPage() {
             deadline_from: filters.deadlineFrom || undefined,
             deadline_to: filters.deadlineTo || undefined,
             include_expired: filters.includeExpired,
+            include_minimal: !filters.hideBasicListings,
             page: filters.page,
             page_size: PAGE_SIZE,
             sort: filters.sort,
@@ -331,6 +334,7 @@ export default function SearchPage() {
       deadline_from: filters.deadlineFrom,
       deadline_to: filters.deadlineTo,
       include_expired: filters.includeExpired,
+      include_minimal: !filters.hideBasicListings,
       sort: filters.sort,
       page_size: PAGE_SIZE,
     });
@@ -560,6 +564,15 @@ export default function SearchPage() {
             />
             <span className="font-medium text-ink/80">Include expired jobs</span>
           </label>
+          <label className="flex items-center gap-2 text-sm sm:col-span-2 lg:col-span-4">
+            <input
+              type="checkbox"
+              checked={filters.hideBasicListings}
+              onChange={(event) => updateFilter("hideBasicListings", event.target.checked)}
+              className="h-4 w-4 rounded border-ink/30 text-mint focus:ring-mint/40"
+            />
+            <span className="font-medium text-ink/80">Hide basic listings</span>
+          </label>
         </div>
       </section>
 
@@ -605,9 +618,16 @@ export default function SearchPage() {
                 <article key={job.source_link} className="rounded-xl border border-ink/10 bg-mist/60 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-base font-semibold text-ink">{job.title || "Unknown Title"}</h3>
-                    <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${badge.className}`}>
-                      {badge.label}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {job.is_minimal ? (
+                        <span className="rounded-full border border-amber/30 bg-amber/10 px-2.5 py-1 text-xs font-medium text-amber">
+                          Basic listing (details coming)
+                        </span>
+                      ) : null}
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${badge.className}`}>
+                        {badge.label}
+                      </span>
+                    </div>
                   </div>
                   <div className="mt-2 grid gap-2 text-sm text-ink/75 sm:grid-cols-2 lg:grid-cols-3">
                     <p>

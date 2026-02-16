@@ -39,6 +39,7 @@ Copy `.env.example` to `.env`.
 - `CRAWL_JITTER_RATIO`
 - `USER_AGENT`
 - `LOG_LEVEL`
+- `COLLECTOR_MAX_DETAIL_FETCH_PER_RUN` (optional, default `5000`)
 
 ### Frontend (`web/.env.local`)
 

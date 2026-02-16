@@ -24,6 +24,8 @@ RESET_QUEUE=false
 PROOF_MODE=false
 DRY_RUN=false
 EXTRACT_NOW=false
+COLLECTOR_ONLY=""
+COLLECTOR_ONLY_OVERRIDE=false
 RUNNER_EXTRA_ARGS=()
 
 default_claim_limit_for_profile() {
@@ -45,6 +47,9 @@ Options:
   --claim-limit N   Max claimed queue items for processing stage (profile default unless provided)
   --dry-run         Do profile selection only (no queue/DB mutation)
   --extract-now     Enable inline extraction in runner (only valid with --profile admin_manual)
+  --collector-only  Force collector-only mode (no AI/OCR extraction path)
+  --no-collector-only
+                    Disable collector-only mode explicitly
   --reset-queue     Set QUEUE_RESET_ON_START=true for the first ingest run
   --proof           Run full E2E proof: validate_env -> migrations -> ingest -> smoke -> process-only ingest -> smoke -> duplicate check
   -h, --help        Show this help text
@@ -76,6 +81,16 @@ while [[ $# -gt 0 ]]; do
       ;;
     --extract-now)
       EXTRACT_NOW=true
+      shift
+      ;;
+    --collector-only)
+      COLLECTOR_ONLY="true"
+      COLLECTOR_ONLY_OVERRIDE=true
+      shift
+      ;;
+    --no-collector-only)
+      COLLECTOR_ONLY="false"
+      COLLECTOR_ONLY_OVERRIDE=true
       shift
       ;;
     --reset-queue)
@@ -119,6 +134,19 @@ fi
 
 if [[ "$EXTRACT_NOW" == "true" && "$PROFILE" != "admin_manual" ]]; then
   echo "WARN: --extract-now is only applied for profile=admin_manual. Ignoring for profile=${PROFILE}."
+  EXTRACT_NOW=false
+fi
+
+if [[ "$COLLECTOR_ONLY_OVERRIDE" != "true" ]]; then
+  case "$PROFILE" in
+    hourly_fast|daily_full) COLLECTOR_ONLY="true" ;;
+    admin_manual) COLLECTOR_ONLY="false" ;;
+    *) COLLECTOR_ONLY="true" ;;
+  esac
+fi
+
+if [[ "$COLLECTOR_ONLY" == "true" && "$EXTRACT_NOW" == "true" ]]; then
+  echo "WARN: --extract-now is ignored in collector-only mode."
   EXTRACT_NOW=false
 fi
 
@@ -183,6 +211,9 @@ run_ingest_once() {
   if [[ "$EXTRACT_NOW" == "true" ]]; then
     cmd+=(--extract-now)
   fi
+  if [[ "$COLLECTOR_ONLY" == "true" ]]; then
+    cmd+=(--collector-only)
+  fi
   if [[ "$mode" == "process-only" ]]; then
     cmd+=(--process-only)
   fi
@@ -192,7 +223,7 @@ run_ingest_once() {
   if [[ ${#RUNNER_EXTRA_ARGS[@]} -gt 0 ]]; then
     cmd+=("${RUNNER_EXTRA_ARGS[@]}")
   fi
-  echo "INFO: Starting ingestion run [$label] (profile=${PROFILE}, claim_limit=${CLAIM_LIMIT}, reset_queue=${reset_flag}, mode=${mode}, dry_run=${DRY_RUN})"
+  echo "INFO: Starting ingestion run [$label] (profile=${PROFILE}, claim_limit=${CLAIM_LIMIT}, collector_only=${COLLECTOR_ONLY}, reset_queue=${reset_flag}, mode=${mode}, dry_run=${DRY_RUN})"
   QUEUE_RESET_ON_START="$reset_flag" "${cmd[@]}" 2>&1 | tee "$log_file"
 }
 
@@ -288,6 +319,9 @@ echo "INFO: Starting ingestion runner."
 RUNNER_CMD=("$PYTHON_BIN" runner/run_all.py --profile "$PROFILE" --claim-limit "$CLAIM_LIMIT")
 if [[ "$EXTRACT_NOW" == "true" ]]; then
   RUNNER_CMD+=(--extract-now)
+fi
+if [[ "$COLLECTOR_ONLY" == "true" ]]; then
+  RUNNER_CMD+=(--collector-only)
 fi
 if [[ "$DRY_RUN" == "true" ]]; then
   RUNNER_CMD+=(--dry-run)

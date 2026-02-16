@@ -48,6 +48,8 @@ def _base_statements(embedding_dim: int) -> list[str]:
             job_fingerprint TEXT,
             canonical_id UUID,
             extraction_error BOOLEAN DEFAULT FALSE,
+            is_minimal BOOLEAN NOT NULL DEFAULT FALSE,
+            minimal_reason TEXT,
             raw_source TEXT,
             created_at TIMESTAMPTZ DEFAULT NOW(),
             updated_at TIMESTAMPTZ DEFAULT NOW()
@@ -85,6 +87,8 @@ def _base_statements(embedding_dim: int) -> list[str]:
         "ALTER TABLE public.jobs ADD COLUMN IF NOT EXISTS job_fingerprint TEXT;",
         "ALTER TABLE public.jobs ADD COLUMN IF NOT EXISTS canonical_id UUID;",
         "ALTER TABLE public.jobs ADD COLUMN IF NOT EXISTS extraction_error BOOLEAN DEFAULT FALSE;",
+        "ALTER TABLE public.jobs ADD COLUMN IF NOT EXISTS is_minimal BOOLEAN DEFAULT FALSE;",
+        "ALTER TABLE public.jobs ADD COLUMN IF NOT EXISTS minimal_reason TEXT;",
         "ALTER TABLE public.jobs ADD COLUMN IF NOT EXISTS raw_source TEXT;",
         "ALTER TABLE public.jobs ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();",
         "ALTER TABLE public.jobs ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();",
@@ -112,6 +116,9 @@ def _base_statements(embedding_dim: int) -> list[str]:
         "UPDATE public.jobs SET status = 'unknown' WHERE deadline IS NULL;",
         "ALTER TABLE public.jobs ALTER COLUMN status SET DEFAULT 'unknown';",
         "ALTER TABLE public.jobs ALTER COLUMN status SET NOT NULL;",
+        "UPDATE public.jobs SET is_minimal = FALSE WHERE is_minimal IS NULL;",
+        "ALTER TABLE public.jobs ALTER COLUMN is_minimal SET DEFAULT FALSE;",
+        "ALTER TABLE public.jobs ALTER COLUMN is_minimal SET NOT NULL;",
         "ALTER TABLE public.jobs ALTER COLUMN title SET NOT NULL;",
         "ALTER TABLE public.jobs ALTER COLUMN source_link SET NOT NULL;",
         "ALTER TABLE public.jobs ALTER COLUMN source_type SET NOT NULL;",
@@ -154,6 +161,7 @@ def _base_statements(embedding_dim: int) -> list[str]:
         "CREATE INDEX IF NOT EXISTS idx_jobs_ministry_department ON public.jobs(ministry_department);",
         "CREATE INDEX IF NOT EXISTS idx_jobs_city ON public.jobs(city);",
         "CREATE INDEX IF NOT EXISTS idx_jobs_source_type ON public.jobs(source_type);",
+        "CREATE INDEX IF NOT EXISTS idx_jobs_is_minimal ON public.jobs(is_minimal);",
         "CREATE INDEX IF NOT EXISTS idx_jobs_job_fingerprint ON public.jobs(job_fingerprint);",
         "CREATE INDEX IF NOT EXISTS idx_jobs_canonical_id ON public.jobs(canonical_id);",
         """
@@ -406,6 +414,25 @@ def _base_statements(embedding_dim: int) -> list[str]:
         );
         """,
         """
+        DROP FUNCTION IF EXISTS public.search_jobs(
+            TEXT,
+            TEXT,
+            TEXT,
+            TEXT,
+            INT,
+            INT,
+            TEXT,
+            DATE,
+            DATE,
+            TIMESTAMPTZ,
+            BOOLEAN,
+            BOOLEAN,
+            TEXT,
+            INT,
+            INT
+        );
+        """,
+        """
         CREATE OR REPLACE FUNCTION public.search_jobs(
             p_q TEXT DEFAULT NULL,
             p_city TEXT DEFAULT NULL,
@@ -418,6 +445,7 @@ def _base_statements(embedding_dim: int) -> list[str]:
             p_deadline_to DATE DEFAULT NULL,
             p_created_after TIMESTAMPTZ DEFAULT NULL,
             p_include_expired BOOLEAN DEFAULT FALSE,
+            p_include_minimal BOOLEAN DEFAULT TRUE,
             p_sort TEXT DEFAULT 'newest',
             p_page INT DEFAULT 1,
             p_page_size INT DEFAULT 20
@@ -436,6 +464,7 @@ def _base_statements(embedding_dim: int) -> list[str]:
             raw_text TEXT,
             language TEXT,
             status TEXT,
+            is_minimal BOOLEAN,
             extraction_error BOOLEAN,
             raw_source TEXT,
             created_at TIMESTAMPTZ,
@@ -477,6 +506,7 @@ def _base_statements(embedding_dim: int) -> list[str]:
                     AND (p_deadline_to IS NULL OR j.deadline <= p_deadline_to)
                     AND (p_created_after IS NULL OR j.created_at >= p_created_after)
                     AND (p_include_expired IS TRUE OR j.status IN ('active', 'unknown'))
+                    AND (p_include_minimal IS TRUE OR COALESCE(j.is_minimal, FALSE) = FALSE)
             )
             SELECT
                 f.id,
@@ -492,6 +522,7 @@ def _base_statements(embedding_dim: int) -> list[str]:
                 f.raw_text,
                 f.language,
                 f.status,
+                f.is_minimal,
                 f.extraction_error,
                 f.raw_source,
                 f.created_at,

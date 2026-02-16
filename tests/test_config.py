@@ -46,3 +46,14 @@ def test_load_settings_rejects_partial_sdk_config(monkeypatch: pytest.MonkeyPatc
 
     with pytest.raises(ConfigError):
         load_settings()
+
+
+def test_load_settings_collector_max_detail_fetch_per_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SUPABASE_DB_URL", "postgres://demo")
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
+    monkeypatch.delenv("SUPABASE_ANON_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.setenv("COLLECTOR_MAX_DETAIL_FETCH_PER_RUN", "1234")
+
+    loaded = load_settings()
+    assert loaded.collector_max_detail_fetch_per_run == 1234

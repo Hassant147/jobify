@@ -41,6 +41,10 @@ class _FakeSupabaseQuery:
         self._rows = [row for row in self._rows if row.get(column) in allowed]
         return self
 
+    def eq(self, column: str, value: Any):
+        self._rows = [row for row in self._rows if row.get(column) == value]
+        return self
+
     def order(self, _column: str, desc: bool = False, nullsfirst: bool = False):  # noqa: ARG002
         return self
 
@@ -81,6 +85,7 @@ def _rows() -> list[dict[str, Any]]:
             "raw_text": "active text",
             "language": "en",
             "status": "active",
+            "is_minimal": False,
             "extraction_error": False,
             "raw_source": "x",
             "created_at": "2026-02-10T00:00:00+00:00",
@@ -99,6 +104,7 @@ def _rows() -> list[dict[str, Any]]:
             "raw_text": "expired text",
             "language": "en",
             "status": "expired",
+            "is_minimal": True,
             "extraction_error": False,
             "raw_source": "y",
             "created_at": "2026-02-09T00:00:00+00:00",
@@ -128,3 +134,14 @@ def test_include_expired_true_returns_expired_rows(monkeypatch) -> None:
     assert payload["total"] == 2
     statuses = {row["status"] for row in payload["results"]}
     assert statuses == {"active", "expired"}
+
+
+def test_include_minimal_false_filters_out_basic_rows(monkeypatch) -> None:
+    monkeypatch.setattr(search_service, "get_supabase_client", lambda: _FakeSupabaseClient(_rows()))
+    client = TestClient(app)
+
+    response = client.get("/jobs/search", params={"include_expired": "true", "include_minimal": "false"})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["total"] == 1
+    assert [row["source_link"] for row in payload["results"]] == ["https://example.gov.pk/jobs/active"]

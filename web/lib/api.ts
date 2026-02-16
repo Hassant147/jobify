@@ -10,6 +10,7 @@ export interface JobSearchParams {
   deadline_from?: string;
   deadline_to?: string;
   include_expired?: boolean;
+  include_minimal?: boolean;
   page?: number;
   page_size?: number;
   sort?: JobSortOption;
@@ -28,6 +29,7 @@ export interface JobSearchResult {
   raw_text: string | null;
   language: string | null;
   status: string;
+  is_minimal: boolean;
   extraction_error: boolean;
   raw_source: string | null;
   created_at: string | null;
@@ -172,6 +174,7 @@ export async function fetchJobs(params: JobSearchParams): Promise<JobSearchRespo
     deadline_from: params.deadline_from,
     deadline_to: params.deadline_to,
     include_expired: params.include_expired ? "true" : undefined,
+    include_minimal: params.include_minimal === false ? "false" : undefined,
     page: params.page,
     page_size: params.page_size,
     sort: params.sort,

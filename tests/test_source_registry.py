@@ -12,7 +12,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from core.models import SourceType
 from crawlers.base import BaseCrawler
-from runner.run_all import select_crawlers_from_registry
+from runner.run_all import build_crawler_run_plan, select_crawlers_from_registry
 from runner.source_registry import SourceRegistryEntry, SourceRegistryError, load_source_registry, select_sources_for_profile
 
 
@@ -34,6 +34,40 @@ _EnabledCrawler.__module__ = "crawlers.enabled_spider"
 _DisabledCrawler.__module__ = "crawlers.disabled_spider"
 
 
+class _NjpCrawler(BaseCrawler):
+    source_name = "njp"
+
+    def crawl(self):
+        return []
+
+
+class _FpscCrawler(BaseCrawler):
+    source_name = "fpsc"
+
+    def crawl(self):
+        return []
+
+
+class _PpscCrawler(BaseCrawler):
+    source_name = "ppsc"
+
+    def crawl(self):
+        return []
+
+
+class _GenericJobsCrawler(BaseCrawler):
+    source_name = "generic_jobs"
+
+    def crawl(self):
+        return []
+
+
+_NjpCrawler.__module__ = "crawlers.njp_spider"
+_FpscCrawler.__module__ = "crawlers.fpsc_spider"
+_PpscCrawler.__module__ = "crawlers.ppsc_spider"
+_GenericJobsCrawler.__module__ = "crawlers.generic_jobs_spider"
+
+
 def test_source_registry_loads_default_file() -> None:
     entries = load_source_registry()
 
@@ -44,6 +78,7 @@ def test_source_registry_loads_default_file() -> None:
         "spsc",
         "kppsc",
         "bpsc",
+        "punjab-job-portal",
         "hec",
         "wapda",
         "ogdcl",
@@ -197,3 +232,29 @@ def test_hourly_fast_profile_selects_enabled_high_or_hourly_profile_entries() ->
     assert selected_ids == ["high-enabled", "hourly-enabled"]
     assert meta["profile"] == "hourly_fast"
     assert "priority_high" in str(meta["rule"])
+
+
+def test_hourly_fast_profile_includes_all_target_portals_with_valid_run_plan() -> None:
+    entries = load_source_registry()
+    selected, meta = select_sources_for_profile(entries, profile="hourly_fast")
+    selected_ids = {entry.id for entry in selected}
+    expected_ids = {
+        "njp",
+        "fpsc",
+        "ppsc",
+        "spsc",
+        "kppsc",
+        "bpsc",
+        "punjab-job-portal",
+    }
+
+    assert meta["profile"] == "hourly_fast"
+    assert selected_ids == expected_ids
+    assert len(selected) == 7
+
+    discovered = [_NjpCrawler, _FpscCrawler, _PpscCrawler, _GenericJobsCrawler]
+    run_plan = build_crawler_run_plan(discovered=discovered, registry_sources=selected)
+    run_plan_ids = [source.id for _crawler, source in run_plan]
+
+    assert len(run_plan_ids) == 7
+    assert set(run_plan_ids) == expected_ids

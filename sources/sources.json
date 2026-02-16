@@ -56,58 +56,67 @@
       "id": "spsc",
       "name": "Sindh Public Service Commission",
       "base_url": "https://www.spsc.gov.pk/",
+      "listing_url": "https://www.spsc.gov.pk/BidsTenders.php",
       "enabled": true,
-      "crawler_module": "spsc_spider",
+      "crawler_module": "generic_jobs_spider",
       "source_type": "official_website",
       "priority": "high",
       "profiles": [
         "hourly_fast",
         "daily_full"
       ],
-      "notes": "Selected for hourly_fast; dedicated crawler module pending implementation."
+      "notes": "Selected for hourly_fast; generic listing crawler enabled.",
+      "verify_ssl": true,
+      "max_candidates": 80
     },
     {
       "id": "kppsc",
       "name": "Khyber Pakhtunkhwa Public Service Commission",
       "base_url": "https://www.kppsc.gov.pk/",
+      "listing_url": "https://www.kppsc.gov.pk/advertisement",
       "enabled": true,
-      "crawler_module": "kppsc_spider",
+      "crawler_module": "generic_jobs_spider",
       "source_type": "official_website",
       "priority": "high",
       "profiles": [
         "hourly_fast",
         "daily_full"
       ],
-      "notes": "Selected for hourly_fast; dedicated crawler module pending implementation."
+      "notes": "Selected for hourly_fast; generic listing crawler enabled.",
+      "verify_ssl": true,
+      "max_candidates": 80
     },
     {
       "id": "bpsc",
       "name": "Balochistan Public Service Commission",
       "base_url": "https://www.bpsc.gob.pk/",
+      "listing_url": "https://bpsc.gob.pk/BPSC/pages?jobs=",
       "enabled": true,
-      "crawler_module": "bpsc_spider",
+      "crawler_module": "generic_jobs_spider",
       "source_type": "official_website",
       "priority": "high",
       "profiles": [
         "hourly_fast",
         "daily_full"
       ],
-      "notes": "Selected for hourly_fast; dedicated crawler module pending implementation."
+      "notes": "Selected for hourly_fast; generic listing crawler enabled.",
+      "verify_ssl": true,
+      "max_candidates": 80
     },
     {
       "id": "punjab-job-portal",
       "name": "Punjab Job Portal (GoP)",
       "base_url": "https://jobs.punjab.gov.pk/",
       "listing_url": "https://jobs.punjab.gov.pk/",
-      "enabled": false,
-      "crawler_module": "crawlers.generic_jobs_spider",
+      "enabled": true,
+      "crawler_module": "generic_jobs_spider",
       "source_type": "official_website",
       "priority": "high",
       "profiles": [
         "hourly_fast",
         "daily_full"
       ],
-      "notes": "Included in hourly_fast plan; URL/parser should be verified before enabling."
+      "notes": "Enabled for hourly_fast via generic listing crawl."
     },
     {
       "id": "hec",

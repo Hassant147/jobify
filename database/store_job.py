@@ -141,13 +141,13 @@ UPDATE_JOB_FROM_MINIMAL_SQL = """
 UPDATE public.jobs
 SET
     raw_text = CASE
-        WHEN %(raw_text)s IS NULL OR BTRIM(%(raw_text)s) = '' THEN public.jobs.raw_text
-        ELSE %(raw_text)s
+        WHEN COALESCE(BTRIM((%(raw_text)s)::text), '') = '' THEN public.jobs.raw_text
+        ELSE (%(raw_text)s)::text
     END,
-    content_hash = COALESCE(%(content_hash)s, public.jobs.content_hash),
-    last_seen_at = COALESCE(%(last_seen_at)s, public.jobs.last_seen_at, NOW()),
+    content_hash = COALESCE((%(content_hash)s)::text, public.jobs.content_hash),
+    last_seen_at = COALESCE((%(last_seen_at)s)::timestamptz, public.jobs.last_seen_at, NOW()),
     updated_at = NOW()
-WHERE source_link = %(source_link)s
+WHERE source_link = (%(source_link)s)::text
 RETURNING source_link;
 """
 

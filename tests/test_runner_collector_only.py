@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -94,10 +95,18 @@ def _patch_collector_flow(monkeypatch, candidate: JobCandidate, queue_item: Queu
     )
 
 
-def test_collector_only_never_initializes_ai_processor(monkeypatch) -> None:
+def test_collector_only_never_initializes_ai_processor(monkeypatch, tmp_path: Path) -> None:
     candidate = _make_candidate("https://example.gov.pk/job/collector-1")
     queue_item = _make_queue_item("https://example.gov.pk/job/collector-1")
     _patch_collector_flow(monkeypatch, candidate, queue_item)
+    metrics_path = tmp_path / "ingest_last_run.json"
+    usage_path = tmp_path / "groq_usage.json"
+    usage_path.write_text(
+        json.dumps({"date": "2026-02-16", "request_count": 13}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(run_all, "INGEST_LAST_RUN_PATH", metrics_path)
+    monkeypatch.setattr(run_all, "GROQ_USAGE_PATH", usage_path)
 
     ai_init_calls: list[str] = []
     mark_done_calls: list[int] = []
@@ -131,6 +140,11 @@ def test_collector_only_never_initializes_ai_processor(monkeypatch) -> None:
     assert ai_init_calls == []
     assert mark_done_calls == [queue_item.id]
     assert mark_failed_calls == []
+
+    payload = json.loads(metrics_path.read_text(encoding="utf-8"))
+    assert payload["collector_only"] is True
+    assert payload["processed"] == 0
+    assert payload["groq_requests_used_today"] == 13
 
 
 def test_collector_only_marks_failed_when_minimal_persistence_fails(monkeypatch) -> None:

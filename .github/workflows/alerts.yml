@@ -1,0 +1,86 @@
+name: Alerts Scheduler
+
+on:
+  schedule:
+    - cron: "0 * * * *"
+    - cron: "15 0 * * *"
+  workflow_dispatch:
+    inputs:
+      frequency:
+        description: "Which alerts to run"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - instant
+          - daily
+
+concurrency:
+  group: alerts-scheduler
+  cancel-in-progress: false
+
+jobs:
+  instant-alerts:
+    if: >-
+      (
+        github.event_name == 'workflow_dispatch' &&
+        (
+          github.event.inputs.frequency == 'all' ||
+          github.event.inputs.frequency == 'instant'
+        )
+      ) || (
+        github.event_name == 'schedule' &&
+        github.event.schedule == '0 * * * *'
+      )
+    runs-on: ubuntu-latest
+    env:
+      ENV: production
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      ALERT_FROM_EMAIL: ${{ secrets.ALERT_FROM_EMAIL }}
+      ALERT_REPLY_TO: ${{ secrets.ALERT_REPLY_TO }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run instant alerts
+        run: bash scripts/run_alerts.sh --frequency instant
+
+  daily-digest:
+    if: >-
+      (
+        github.event_name == 'workflow_dispatch' &&
+        (
+          github.event.inputs.frequency == 'all' ||
+          github.event.inputs.frequency == 'daily'
+        )
+      ) || (
+        github.event_name == 'schedule' &&
+        github.event.schedule == '15 0 * * *'
+      )
+    runs-on: ubuntu-latest
+    env:
+      ENV: production
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      ALERT_FROM_EMAIL: ${{ secrets.ALERT_FROM_EMAIL }}
+      ALERT_REPLY_TO: ${{ secrets.ALERT_REPLY_TO }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run daily digest
+        run: bash scripts/run_alerts.sh --frequency daily

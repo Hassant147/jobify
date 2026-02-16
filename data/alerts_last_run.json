@@ -1,0 +1,19 @@
+{
+  "completed_at": "2026-02-15T08:51:26.763192+00:00",
+  "daily_digest_emails_sent": 0,
+  "daily_digest_recipients_skipped_interval": 0,
+  "daily_match_searches": 0,
+  "dry_run": true,
+  "error_message": "Supabase is not configured. Set SUPABASE_URL and SUPABASE_ANON_KEY.",
+  "errors": 1,
+  "frequency_filter": "all",
+  "instant_emails_sent": 0,
+  "instant_match_searches": 0,
+  "limit_searches": null,
+  "limit_users": null,
+  "processed_searches": 0,
+  "saved_searches_notified": 0,
+  "started_at": "2026-02-15T08:51:26.762676+00:00",
+  "status": "failed",
+  "written_at": "2026-02-15T08:51:26.763213+00:00"
+}

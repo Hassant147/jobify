@@ -1,0 +1,235 @@
+{
+  "sources": [
+    {
+      "id": "njp",
+      "name": "National Jobs Portal",
+      "base_url": "https://njp.gov.pk/",
+      "enabled": true,
+      "crawler_module": "njp_spider",
+      "source_type": "official_website",
+      "priority": "high",
+      "profiles": [
+        "hourly_fast",
+        "daily_full"
+      ],
+      "notes": "Primary federal job board.",
+      "verify_ssl": true,
+      "max_candidates": 25,
+      "politeness": {
+        "crawl_delay_seconds": 5.0
+      }
+    },
+    {
+      "id": "fpsc",
+      "name": "Federal Public Service Commission",
+      "base_url": "https://www.fpsc.gov.pk/",
+      "enabled": true,
+      "crawler_module": "fpsc_spider",
+      "source_type": "official_website",
+      "priority": "high",
+      "profiles": [
+        "hourly_fast",
+        "daily_full"
+      ],
+      "notes": "Listing-level crawler; deep ad details not fetched.",
+      "verify_ssl": true,
+      "max_candidates": 25
+    },
+    {
+      "id": "ppsc",
+      "name": "Punjab Public Service Commission",
+      "base_url": "https://www.ppsc.gop.pk/",
+      "enabled": true,
+      "crawler_module": "ppsc_spider",
+      "source_type": "official_website",
+      "priority": "high",
+      "profiles": [
+        "hourly_fast",
+        "daily_full"
+      ],
+      "notes": "Listing-level crawl from public pages.",
+      "verify_ssl": true,
+      "max_candidates": 25,
+      "requires_playwright": true
+    },
+    {
+      "id": "spsc",
+      "name": "Sindh Public Service Commission",
+      "base_url": "https://www.spsc.gov.pk/",
+      "enabled": true,
+      "crawler_module": "spsc_spider",
+      "source_type": "official_website",
+      "priority": "high",
+      "profiles": [
+        "hourly_fast",
+        "daily_full"
+      ],
+      "notes": "Selected for hourly_fast; dedicated crawler module pending implementation."
+    },
+    {
+      "id": "kppsc",
+      "name": "Khyber Pakhtunkhwa Public Service Commission",
+      "base_url": "https://www.kppsc.gov.pk/",
+      "enabled": true,
+      "crawler_module": "kppsc_spider",
+      "source_type": "official_website",
+      "priority": "high",
+      "profiles": [
+        "hourly_fast",
+        "daily_full"
+      ],
+      "notes": "Selected for hourly_fast; dedicated crawler module pending implementation."
+    },
+    {
+      "id": "bpsc",
+      "name": "Balochistan Public Service Commission",
+      "base_url": "https://www.bpsc.gob.pk/",
+      "enabled": true,
+      "crawler_module": "bpsc_spider",
+      "source_type": "official_website",
+      "priority": "high",
+      "profiles": [
+        "hourly_fast",
+        "daily_full"
+      ],
+      "notes": "Selected for hourly_fast; dedicated crawler module pending implementation."
+    },
+    {
+      "id": "punjab-job-portal",
+      "name": "Punjab Job Portal (GoP)",
+      "base_url": "https://jobs.punjab.gov.pk/",
+      "listing_url": "https://jobs.punjab.gov.pk/",
+      "enabled": false,
+      "crawler_module": "crawlers.generic_jobs_spider",
+      "source_type": "official_website",
+      "priority": "high",
+      "profiles": [
+        "hourly_fast",
+        "daily_full"
+      ],
+      "notes": "Included in hourly_fast plan; URL/parser should be verified before enabling."
+    },
+    {
+      "id": "hec",
+      "name": "Higher Education Commission Careers",
+      "base_url": "https://careers.hec.gov.pk/",
+      "enabled": true,
+      "crawler_module": "hec_spider",
+      "source_type": "official_website",
+      "priority": "normal",
+      "profiles": [
+        "daily_full"
+      ],
+      "notes": "Best-effort listing crawler for careers portal.",
+      "verify_ssl": true,
+      "max_candidates": 25
+    },
+    {
+      "id": "wapda",
+      "name": "WAPDA Careers",
+      "base_url": "https://www.wapda.gov.pk/careers",
+      "enabled": false,
+      "crawler_module": "wapda_spider",
+      "source_type": "official_website",
+      "priority": "normal",
+      "profiles": [
+        "daily_full"
+      ],
+      "notes": "Disabled pending site-specific parser."
+    },
+    {
+      "id": "ogdcl",
+      "name": "OGDCL Careers",
+      "base_url": "https://www.ogdcl.com/careers",
+      "enabled": false,
+      "crawler_module": "ogdcl_spider",
+      "source_type": "official_website",
+      "priority": "normal",
+      "profiles": [
+        "daily_full"
+      ],
+      "notes": "Disabled pending site-specific parser."
+    },
+    {
+      "id": "nadra",
+      "name": "NADRA Careers",
+      "base_url": "https://careers.nadra.gov.pk/",
+      "enabled": false,
+      "crawler_module": "nadra_spider",
+      "source_type": "official_website",
+      "priority": "normal",
+      "profiles": [
+        "daily_full"
+      ],
+      "notes": "Disabled pending site-specific parser."
+    },
+    {
+      "id": "dawn-epaper-jobs",
+      "name": "Dawn Epaper Jobs",
+      "base_url": "https://epaper.dawn.com/",
+      "listing_url": "https://epaper.dawn.com/",
+      "enabled": false,
+      "crawler_module": "newspaper_ads_spider",
+      "source_type": "aggregator",
+      "category": "aggregator",
+      "kind": "newspaper_ads",
+      "priority": "normal",
+      "profiles": [
+        "daily_full"
+      ],
+      "requires_ocr": true,
+      "notes": "Auto media extraction from epaper/classifieds pages; may be blocked by paywall."
+    },
+    {
+      "id": "jang-epaper-jobs",
+      "name": "Jang Epaper Jobs",
+      "base_url": "https://e.jang.com.pk/",
+      "listing_url": "https://e.jang.com.pk/",
+      "enabled": false,
+      "crawler_module": "newspaper_ads_spider",
+      "source_type": "aggregator",
+      "category": "aggregator",
+      "kind": "newspaper_ads",
+      "priority": "normal",
+      "profiles": [
+        "daily_full"
+      ],
+      "requires_ocr": true,
+      "notes": "Auto media extraction from epaper/classifieds pages; may be blocked by paywall."
+    },
+    {
+      "id": "express-epaper-jobs",
+      "name": "Express Epaper Jobs",
+      "base_url": "https://www.express.com.pk/epaper/",
+      "listing_url": "https://www.express.com.pk/epaper/",
+      "enabled": false,
+      "crawler_module": "newspaper_ads_spider",
+      "source_type": "aggregator",
+      "category": "aggregator",
+      "kind": "newspaper_ads",
+      "priority": "normal",
+      "profiles": [
+        "daily_full"
+      ],
+      "requires_ocr": true,
+      "notes": "Auto media extraction from epaper/classifieds pages; may be blocked by paywall."
+    },
+    {
+      "id": "nawaiwaqt-epaper-jobs",
+      "name": "Nawaiwaqt Epaper Jobs",
+      "base_url": "https://epaper.nawaiwaqt.com.pk/",
+      "listing_url": "https://epaper.nawaiwaqt.com.pk/",
+      "enabled": false,
+      "crawler_module": "newspaper_ads_spider",
+      "source_type": "aggregator",
+      "category": "aggregator",
+      "kind": "newspaper_ads",
+      "priority": "normal",
+      "profiles": [
+        "daily_full"
+      ],
+      "requires_ocr": true,
+      "notes": "Auto media extraction from epaper/classifieds pages; may be blocked by paywall."
+    }
+  ]
+}

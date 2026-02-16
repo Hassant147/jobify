@@ -1,0 +1,23 @@
+from __future__ import annotations
+
+EXPECTED_REPORT_FORMAT = """WORK_REPORT:
+1) Goal:
+...
+2) Files changed:
+...
+3) Commands executed:
+...
+4) Key decisions:
+...
+5) Error handling & retries:
+...
+6) Verification:
+...
+7) Next step suggestion:
+...
+"""
+
+
+def format_work_report_template() -> str:
+    """Return the canonical work report skeleton used by this project."""
+    return EXPECTED_REPORT_FORMAT

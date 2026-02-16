@@ -1,0 +1,11 @@
+.env
+.venv/
+__pycache__/
+logs/*.log
+.pytest_cache/
+*.sqlite
+*.db
+data/groq_usage.json
+data/discovery_cache.json
+data/ingest_last_run.json
+node_modules/

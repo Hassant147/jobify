@@ -1,0 +1,116 @@
+name: Ingestion Scheduler
+
+on:
+  schedule:
+    # Asia/Karachi (UTC+5) hourly cadence.
+    - cron: "0 * * * *"
+    # Asia/Karachi daily full run at 03:00 PKT == 22:00 UTC (previous day).
+    - cron: "0 22 * * *"
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "Ingestion profile to run"
+        required: true
+        default: "hourly_fast"
+        type: choice
+        options:
+          - hourly_fast
+          - daily_full
+          - admin_manual
+      extract_now:
+        description: "Run inline extraction (admin_manual only)"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: ingestion-scheduler
+  cancel-in-progress: false
+
+jobs:
+  hourly-fast:
+    if: >-
+      (
+        github.event_name == 'workflow_dispatch' &&
+        github.event.inputs.profile == 'hourly_fast'
+      ) || (
+        github.event_name == 'schedule' &&
+        github.event.schedule == '0 * * * *'
+      )
+    runs-on: ubuntu-latest
+    env:
+      ENV: production
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GROQ_MODEL: ${{ secrets.GROQ_MODEL }}
+      ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run hourly_fast ingestion
+        run: bash scripts/run_ingest.sh --profile hourly_fast
+
+  daily-full:
+    if: >-
+      (
+        github.event_name == 'workflow_dispatch' &&
+        github.event.inputs.profile == 'daily_full'
+      ) || (
+        github.event_name == 'schedule' &&
+        github.event.schedule == '0 22 * * *'
+      )
+    runs-on: ubuntu-latest
+    env:
+      ENV: production
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GROQ_MODEL: ${{ secrets.GROQ_MODEL }}
+      ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run daily_full ingestion
+        run: bash scripts/run_ingest.sh --profile daily_full
+
+  admin-manual:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.event.inputs.profile == 'admin_manual'
+    runs-on: ubuntu-latest
+    env:
+      ENV: production
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GROQ_MODEL: ${{ secrets.GROQ_MODEL }}
+      ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run admin_manual ingestion
+        run: |
+          if [[ "${{ github.event.inputs.extract_now }}" == "true" ]]; then
+            bash scripts/run_ingest.sh --profile admin_manual --extract-now
+          else
+            bash scripts/run_ingest.sh --profile admin_manual
+          fi

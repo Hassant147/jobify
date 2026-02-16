@@ -1,0 +1,2 @@
+"""Automated source discovery package."""
+
